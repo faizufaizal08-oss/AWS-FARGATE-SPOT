@@ -2,10 +2,10 @@
 .terraform/
 *.tfstate
 *.tfstate.*
-terraform.tfvars
+crash.log
 
-# Node
-node_modules/
+# Terraform Lock File (optional keep)
+# .terraform.lock.hcl
 
-# Env
-.env
+# Environment
+*.tfvars
