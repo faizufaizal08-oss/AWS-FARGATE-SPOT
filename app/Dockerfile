@@ -1,4 +1,4 @@
-FROM node:18
+FROM node:18-alpine
 
 WORKDIR /app
 
@@ -9,8 +9,6 @@ RUN npm install
 COPY . .
 
 RUN npm run build
-
-ENV NODE_ENV=production
 
 EXPOSE 1337
 

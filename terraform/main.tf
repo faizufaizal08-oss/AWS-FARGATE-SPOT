@@ -3,16 +3,12 @@ provider "aws" {
 }
 
 #####################################
-# Get Default VPC
+# Use Default VPC
 #####################################
 
 data "aws_vpc" "default" {
   default = true
 }
-
-#####################################
-# Get Default Subnets
-#####################################
 
 data "aws_subnets" "default" {
   filter {
@@ -27,15 +23,6 @@ data "aws_subnets" "default" {
 
 resource "aws_ecs_cluster" "ecs" {
   name = var.app_name
-}
-
-#####################################
-# CloudWatch Log Group
-#####################################
-
-resource "aws_cloudwatch_log_group" "ecs_logs" {
-  name              = "/ecs/${var.app_name}"
-  retention_in_days = 7
 }
 
 #####################################
@@ -72,7 +59,6 @@ resource "aws_ecs_task_definition" "task" {
   cpu                      = "512"
   memory                   = "1024"
 
-  # Using same role for execution + task
   execution_role_arn = var.task_role_arn
   task_role_arn      = var.task_role_arn
 
@@ -85,25 +71,46 @@ resource "aws_ecs_task_definition" "task" {
       portMappings = [
         {
           containerPort = var.container_port
-          hostPort      = var.container_port
           protocol      = "tcp"
         }
       ]
 
-      logConfiguration = {
-        logDriver = "awslogs"
-        options = {
-          awslogs-group         = aws_cloudwatch_log_group.ecs_logs.name
-          awslogs-region        = var.aws_region
-          awslogs-stream-prefix = "ecs"
+      environment = [
+        {
+          name  = "NODE_ENV"
+          value = "production"
+        },
+        {
+          name  = "HOST"
+          value = "0.0.0.0"
+        },
+        {
+          name  = "PORT"
+          value = "1337"
+        },
+        {
+          name  = "APP_KEYS"
+          value = "key1,key2,key3,key4"
+        },
+        {
+          name  = "API_TOKEN_SALT"
+          value = "randomsalt123"
+        },
+        {
+          name  = "ADMIN_JWT_SECRET"
+          value = "adminsecret123"
+        },
+        {
+          name  = "JWT_SECRET"
+          value = "jwtsecret123"
         }
-      }
+      ]
     }
   ])
 }
 
 #####################################
-# ECS Service
+# ECS Service (FARGATE SPOT)
 #####################################
 
 resource "aws_ecs_service" "service" {
@@ -111,12 +118,11 @@ resource "aws_ecs_service" "service" {
   cluster         = aws_ecs_cluster.ecs.id
   task_definition = aws_ecs_task_definition.task.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
 
-  force_new_deployment = true
-
-  deployment_minimum_healthy_percent = 50
-  deployment_maximum_percent         = 200
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE_SPOT"
+    weight            = 1
+  }
 
   network_configuration {
     subnets          = data.aws_subnets.default.ids
@@ -124,7 +130,13 @@ resource "aws_ecs_service" "service" {
     assign_public_ip = true
   }
 
-  depends_on = [
-    aws_cloudwatch_log_group.ecs_logs
-  ]
+  force_new_deployment = true
+}
+
+#####################################
+# ECR Repository
+#####################################
+
+resource "aws_ecr_repository" "strapi" {
+  name = var.app_name
 }
